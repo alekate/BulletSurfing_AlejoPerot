@@ -1,15 +1,12 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 public class PickupCounter : MonoBehaviour
 {
-    public int currentPickups;               
+    public int currentPickups;
     public int allPickups;
     [SerializeField] private UIController UIController;
-    [SerializeField] private MenuController menuController;
 
+    private bool hasFinished = false;
 
     void Start()
     {
@@ -25,22 +22,12 @@ public class PickupCounter : MonoBehaviour
 
     public void PickedUpAllPickups()
     {
-        if (currentPickups == allPickups)
+        if (!hasFinished && allPickups > 0 && currentPickups >= allPickups)
         {
-            UIController.FinishGameUI();
-
-            if (Input.GetKeyDown(KeyCode.Space))
+            hasFinished = true;
+            if (UIController != null)
             {
-                string currentScene = SceneManager.GetActiveScene().name;
-
-                if (currentScene == "Level1")
-                {
-                    menuController.LoadLevel2();
-                }
-                else if (currentScene == "Level2")
-                {
-                    menuController.LoadMainMenu();
-                }
+                UIController.FinishGameUI();
             }
         }
     }

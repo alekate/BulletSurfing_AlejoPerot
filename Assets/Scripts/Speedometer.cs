@@ -3,13 +3,20 @@ using UnityEngine;
 public class Speedometer : MonoBehaviour
 {
     [Header("Settings")]
-    public Transform targetObject; // El objeto cuya velocidad medimos
-    public Transform needle; // La aguja del velocímetro
+    public Transform targetObject;
+    public Transform needle;
     public float additionalNeedleRotation = 0f;
     public bool useKilometersPerHour = true;
 
+    [Header("Smoothing & Limits")]
+    [SerializeField] private float needleSmoothSpeed = 8f;
+    [SerializeField] private float maxDisplaySpeed = 120f; 
+    [SerializeField] private float deadzone = 0.2f; 
+
+    private Rigidbody targetRb;
     private Vector3 previousPosition;
     private float currentSpeed;
+    private float smoothedSpeed;
 
     void Start()
     {
@@ -20,39 +27,52 @@ public class Speedometer : MonoBehaviour
             return;
         }
 
+        targetRb = targetObject.GetComponent<Rigidbody>();
         previousPosition = targetObject.position;
     }
 
     void Update()
     {
         float deltaTime = Time.deltaTime;
-        if (deltaTime <= 0) return;
+        if (deltaTime <= 0f) return;
 
-        Vector3 currentPosition = targetObject.position;
-        Vector3 displacement = currentPosition - previousPosition;
+        float rawSpeed;
 
-        float speed = displacement.magnitude / deltaTime; // unidades/segundo
-
-        if (useKilometersPerHour)
-            currentSpeed = speed * 3.6f; // convertir a km/h
+        if (targetRb != null && !targetRb.isKinematic)
+        {
+            Vector3 flatVel = new Vector3(targetRb.linearVelocity.x, 0f, targetRb.linearVelocity.z);
+            rawSpeed = flatVel.magnitude;
+        }
         else
-            currentSpeed = speed * 6.5f;
+        {
+            Vector3 displacement = targetObject.position - previousPosition;
+            displacement.y = 0f;
+            rawSpeed = displacement.magnitude / deltaTime;
+        }
 
-        RotateNeedle(currentSpeed);
-        previousPosition = currentPosition;
+        previousPosition = targetObject.position;
+
+        if (rawSpeed < deadzone) rawSpeed = 0f;
+
+        float multiplier = useKilometersPerHour ? 3.6f : 6.5f;
+        currentSpeed = Mathf.Clamp(rawSpeed * multiplier, 0f, maxDisplaySpeed);
+
+        smoothedSpeed = Mathf.Lerp(smoothedSpeed, currentSpeed, deltaTime * needleSmoothSpeed);
+
+        RotateNeedle(smoothedSpeed);
     }
 
     private void RotateNeedle(float speed)
     {
         if (needle == null) return;
 
-        float rotationAmount = additionalNeedleRotation - speed; //asi la needle no gira al reves
+        float rotationAmount = additionalNeedleRotation - speed;
         Vector3 currentRotation = needle.localEulerAngles;
         needle.localEulerAngles = new Vector3(currentRotation.x, currentRotation.y, rotationAmount);
     }
 
     public float GetCurrentSpeed()
     {
-        return currentSpeed;
+        return smoothedSpeed;
     }
 }

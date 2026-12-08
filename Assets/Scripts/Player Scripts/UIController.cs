@@ -20,7 +20,6 @@ public class UIController : MonoBehaviour
     [Header("Sound Controller")]
     [SerializeField] private SoundController soundController;
 
-    // NUEVO: Referencia al temporizador
     private CountdownTimer countdownTimer;
 
     private void Start()
@@ -29,7 +28,6 @@ public class UIController : MonoBehaviour
         youWinText.gameObject.SetActive(false);
         skateMovement = FindFirstObjectByType<NewSkateMovement>();
 
-        // Buscamos el timer automáticamente al iniciar
         countdownTimer = FindFirstObjectByType<CountdownTimer>();
     }
 
@@ -58,7 +56,6 @@ public class UIController : MonoBehaviour
         youWinText.gameObject.SetActive(true);
         soundController.WinSFX();
 
-        // ¡AQUÍ ESTÁ LA MAGIA! Detenemos el timer y marcamos la victoria
         if (countdownTimer != null)
         {
             countdownTimer.StopTimerForWin();

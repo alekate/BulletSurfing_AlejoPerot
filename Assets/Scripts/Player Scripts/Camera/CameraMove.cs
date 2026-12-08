@@ -11,7 +11,6 @@ public class CameraMove : MonoBehaviour
     [Header("Sensitivity & Limits")]
     [SerializeField] private float maxLookAngle = 80f;
     [SerializeField] private float quickTurnSpeed = 12f;
-    // Ya no expondremos sensX y sensY aquí porque el Menú los controla, pero los mantenemos privados
     private float sensX;
     private float sensY;
 
@@ -41,15 +40,13 @@ public class CameraMove : MonoBehaviour
         if (skateMovement == null && playerRef != null)
             skateMovement = playerRef.GetComponent<NewSkateMovement>();
 
-        UpdateSensitivity(); // Cargamos la sensibilidad al iniciar
+        UpdateSensitivity();
     }
 
-    // NUEVO MÉTODO: Lee el valor guardado y lo doma para el nuevo sistema
     public void UpdateSensitivity()
     {
-        float savedSens = PlayerPrefs.GetFloat("MouseSensitivity", 2.5f); // 2.5 será el valor por defecto
+        float savedSens = PlayerPrefs.GetFloat("MouseSensitivity", 2.5f); 
 
-        // El 0.1f compensa los altísimos valores de píxeles que envía el "Delta" del ratón
         sensX = savedSens * 0.1f;
         sensY = savedSens * 0.1f;
     }
@@ -60,6 +57,11 @@ public class CameraMove : MonoBehaviour
         UpdateRotation();
         UpdateTilt();
         UpdateFOV();
+    }
+
+    private void LateUpdate()
+    {
+        if (playerRef == null) return;
         UpdatePosition();
     }
 

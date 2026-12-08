@@ -9,6 +9,7 @@ public class SkateboardAlignment : MonoBehaviour
     [SerializeField] private Transform orientationReference;
     [SerializeField] private LayerMask ignoredLayers;
     [SerializeField] private Transform playerTarget;
+    private WallSkate wallSkate;
 
     [Header("Settings")]
     [SerializeField] private float raycastDistance = 3f;
@@ -18,17 +19,19 @@ public class SkateboardAlignment : MonoBehaviour
     [SerializeField] private Vector3 positionOffset;
 
     private Rigidbody playerRb;
+    private Original_PlayerGrind playerGrind;
 
     private void Start()
     {
-        // Obtenemos automáticamente el Rigidbody del jugador desde el script de movimiento
         if (skateMovement != null)
         {
             playerRb = skateMovement.GetComponent<Rigidbody>();
+            playerGrind = skateMovement.GetComponent<Original_PlayerGrind>();
+            wallSkate = skateMovement.GetComponent<WallSkate>();
         }
     }
 
-    private void Update()
+    private void LateUpdate()
     {
         if (playerTarget != null)
         {
@@ -38,6 +41,23 @@ public class SkateboardAlignment : MonoBehaviour
 
     private void FixedUpdate()
     {
+        if (playerGrind != null && playerGrind.onRail)
+        {
+            if (playerGrind.CurrentGrindDirection != Vector3.zero)
+            {
+                Quaternion railRot = Quaternion.LookRotation(playerGrind.CurrentGrindDirection, Vector3.up);
+                bodyToRotate.rotation = Quaternion.Slerp(bodyToRotate.rotation, railRot, Time.fixedDeltaTime * rotationSpeed);
+            }
+            return;
+        }
+
+        if (wallSkate != null && wallSkate.isWallSkating)
+        {
+            Quaternion wallRot = Quaternion.LookRotation(wallSkate.WallForward, wallSkate.WallNormal);
+            bodyToRotate.rotation = Quaternion.Slerp(bodyToRotate.rotation, wallRot, Time.fixedDeltaTime * rotationSpeed);
+            return;
+        }
+
         Vector3 totalNormal = Vector3.zero;
         int hitCount = 0;
 
@@ -71,31 +91,9 @@ public class SkateboardAlignment : MonoBehaviour
         }
         else
         {
-            // Si está quieto, mantiene el frente que ya tenía
             currentForward = bodyToRotate.forward;
         }
 
-        /*if (skateMovement.isSkating)
-        {
-            // Mira hacia donde apunta la cámara
-            //currentForward = orientationReference.forward;
-        }
-        else
-        {
-            // Mira hacia la dirección real del movimiento (inercia)
-            // Usamos sqrMagnitude > 0.1f para asegurarnos de que solo rote si se está moviendo lo suficiente
-            if (playerRb != null && playerRb.linearVelocity.sqrMagnitude > 0.1f)
-            {
-                currentForward = playerRb.linearVelocity.normalized;
-            }
-            else
-            {
-                // Si está quieto, mantiene el frente que ya tenía
-                currentForward = bodyToRotate.forward;
-            }
-        }*/
-
-        // Proyecta el vector hacia adelante sobre el plano del suelo para que no se clave en el piso ni se levante
         Vector3 projectedForward = Vector3.ProjectOnPlane(currentForward, groundNormal).normalized;
 
         if (projectedForward != Vector3.zero)

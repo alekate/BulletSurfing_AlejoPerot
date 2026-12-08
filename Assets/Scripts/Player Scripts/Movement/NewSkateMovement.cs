@@ -10,9 +10,14 @@ public class NewSkateMovement : MonoBehaviour
     [SerializeField] private float airDrag = 0.2f;
     [SerializeField] private float stopThreshold = 0.1f;
 
-    [Header("Braking")]
+    [Header("Braking & Fast Fall")]
     public bool stop;
     [SerializeField] private float brakeForce = 20f;
+    [SerializeField] private float fastFallForce = 35f;
+
+    [Header("Landing VFX")]
+    [SerializeField] private ParticleSystem hardLandingParticles;
+    [SerializeField] private float hardLandingThreshold = 12f;
 
     [Header("Over-Speed Handling")]
     [Tooltip("Fuerza con la que el patín intenta frenar hasta maxSpeed si vas demasiado rápido")]
@@ -27,7 +32,7 @@ public class NewSkateMovement : MonoBehaviour
 
     [Header("Jumping (Clic Derecho)")]
     [SerializeField] private float jumpForce = 5f;
-    [SerializeField] private float doubleClickThreshold = 0.3f; // Tiempo máximo entre clics para saltar/cargar
+    [SerializeField] private float doubleClickThreshold = 0.3f;
 
     [Header("State (For External Scripts)")]
     public bool isSkating;
@@ -38,6 +43,7 @@ public class NewSkateMovement : MonoBehaviour
     [SerializeField] private Animator armAnimator;
     [SerializeField] private CameraMove cameraController;
     [SerializeField] private Original_PlayerGrind playerGrind;
+    private WallSkate wallSkate;
     [SerializeField] private SoundController soundController;
 
     [Header("Cheats")]
@@ -56,12 +62,10 @@ public class NewSkateMovement : MonoBehaviour
     private Rigidbody rb;
     private Collider playerCollider;
 
-    // Variables de control de estado
     private float chargeStartTime;
     private bool isCharging;
     private bool isSteering;
 
-    // Temporizadores separados para no confundir clics derechos e izquierdos
     private float lastLeftClickTime = -1f;
     private float lastRightClickTime = -1f;
 
@@ -69,28 +73,34 @@ public class NewSkateMovement : MonoBehaviour
     {
         rb = GetComponent<Rigidbody>();
         playerCollider = GetComponent<Collider>();
+        wallSkate = GetComponent<WallSkate>();
         if (playerGrind == null) playerGrind = GetComponent<Original_PlayerGrind>();
     }
 
     private void Update()
     {
+        if (!isFrozen)
+        {
+            UpdatePlayerRotation();
+            HandleNoClip();
+        }
         UpdateArmAnimations();
     }
 
     private void FixedUpdate()
     {
-        if (isFrozen) return;
+        if (isFrozen || isNoClip) return;
+
+        if (wallSkate != null && wallSkate.isWallSkating) return;
 
         if (playerGrind != null)
+        {
+            if (playerGrind.onRail) return;
             playerGrind.grindSpeed = currentSpeed;
-
-        HandleNoClip();
-
-        if (isNoClip) return;
+        }
 
         UpdateDrag();
         ApplyBraking();
-        UpdatePlayerRotation();
         HandleSteering();
         LimitSpeed();
         FreezeIfTooSlow();
@@ -99,6 +109,14 @@ public class NewSkateMovement : MonoBehaviour
     private void UpdateArmAnimations()
     {
         if (armAnimator == null) return;
+
+        if (playerGrind != null && playerGrind.onRail)
+        {
+            armAnimator.SetBool("isGrounded", true);
+            armAnimator.SetBool("isPushing", false);
+            armAnimator.SetBool("isSkating", true);
+            return;
+        }
 
         bool isMoving = currentSpeed > 0.1f;
         bool grounded = IsGrounded();
@@ -134,10 +152,19 @@ public class NewSkateMovement : MonoBehaviour
 
     private void ApplyBraking()
     {
-        if (stop && IsGrounded() && currentSpeed > stopThreshold)
+        if (!stop) return;
+
+        if (IsGrounded())
         {
-            Vector3 brakeDirection = -new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z).normalized;
-            rb.AddForce(brakeDirection * brakeForce, ForceMode.Acceleration);
+            if (currentSpeed > stopThreshold)
+            {
+                Vector3 brakeDirection = -new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z).normalized;
+                rb.AddForce(brakeDirection * brakeForce, ForceMode.Acceleration);
+            }
+        }
+        else
+        {
+            rb.AddForce(Vector3.down * fastFallForce, ForceMode.Acceleration);
         }
     }
 
@@ -175,7 +202,6 @@ public class NewSkateMovement : MonoBehaviour
         }
     }
 
-    // --- CLIC IZQUIERDO: Dirección (1 clic) o Carga (Doble clic) ---
     public void OnSteerChargePressed()
     {
         if (Time.time - lastLeftClickTime <= doubleClickThreshold)
@@ -210,7 +236,7 @@ public class NewSkateMovement : MonoBehaviour
 
     private void StartCharge()
     {
-        if (!IsGrounded() || (playerGrind != null && playerGrind.onRail)) return;
+        if (isNoClip || !IsGrounded() || (playerGrind != null && playerGrind.onRail) || (wallSkate != null && wallSkate.isWallSkating)) return;
         isSkating = true;
         isCharging = true;
         chargeStartTime = Time.time;
@@ -230,15 +256,20 @@ public class NewSkateMovement : MonoBehaviour
         if (cameraController != null) cameraController.ApplyPushFeedback(chargePercent);
     }
 
-    // --- CLIC DERECHO: Salto (Doble clic) ---
-    // (El freno se sigue leyendo desde InputController con JumpBrake.IsPressed())
     public void Jump()
     {
+        if (isNoClip) return;
+
         if (Time.time - lastRightClickTime <= doubleClickThreshold)
         {
             if (playerGrind != null && playerGrind.onRail)
             {
                 playerGrind.ThrowOffRail();
+            }
+            else if (wallSkate != null && wallSkate.isWallSkating)
+            {
+                wallSkate.WallJump();
+                if (soundController != null) soundController.JumpSFX();
             }
             else if (IsGrounded())
             {
@@ -246,7 +277,6 @@ public class NewSkateMovement : MonoBehaviour
                 rb.AddForce(Vector3.up * jumpForce, ForceMode.VelocityChange);
                 if (soundController != null) soundController.JumpSFX();
             }
-            // Reseteamos el tiempo para que no haga un salto triple si haces clic muy rápido
             lastRightClickTime = -1f;
         }
         else
@@ -272,7 +302,7 @@ public class NewSkateMovement : MonoBehaviour
 
     private void HandleNoClip()
     {
-        if (!isNoClip) return;
+        if (!isNoClip || cameraController == null) return;
         Vector3 direction = cameraController.transform.forward;
         transform.Translate(direction.normalized * noClipSpeed * Time.deltaTime, Space.World);
     }
@@ -280,10 +310,26 @@ public class NewSkateMovement : MonoBehaviour
     public void ToggleNoClip()
     {
         isNoClip = !isNoClip;
+
+        if (isNoClip)
+        {
+            if (playerGrind != null && playerGrind.onRail) playerGrind.ThrowOffRail();
+            if (wallSkate != null && wallSkate.isWallSkating) wallSkate.StopWallSkate();
+
+            isCharging = false;
+            isSteering = false;
+            isSkating = false;
+
+            if (!rb.isKinematic)
+            {
+                rb.linearVelocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+            }
+        }
+
         rb.useGravity = !isNoClip;
         rb.isKinematic = isNoClip;
         if (playerCollider != null) playerCollider.enabled = !isNoClip;
-        if (isNoClip) rb.linearVelocity = Vector3.zero;
     }
 
     public void FreezePlayer()
@@ -293,6 +339,23 @@ public class NewSkateMovement : MonoBehaviour
         isSteering = false;
         rb.linearVelocity = Vector3.zero;
         rb.angularVelocity = Vector3.zero;
-        rb.isKinematic = true; // Lo clava en el lugar
+        rb.isKinematic = true;
+    }
+
+    private void OnCollisionEnter(Collision collision)
+    {
+        if (isFrozen || isNoClip || hardLandingParticles == null) return;
+
+        foreach (ContactPoint contact in collision.contacts)
+        {
+            if (contact.normal.y > 0.5f)
+            {
+                if (Mathf.Abs(collision.relativeVelocity.y) >= hardLandingThreshold)
+                {
+                    hardLandingParticles.Play();
+                }
+                break;
+            }
+        }
     }
 }

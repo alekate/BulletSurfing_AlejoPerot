@@ -9,31 +9,38 @@ public class BreakableObject : MonoBehaviour
     public float delayBeforeDestroy = 1.5f;
 
     private bool isBroken = false;
-    private Collider objectCollider;
+    private Collider[] colliders;
+    private Renderer[] renderers;
 
-    public NewSkateMovement skateMovement;
-
-    void Start()
+    private void Start()
     {
-        objectCollider = GetComponent<Collider>();
+        colliders = GetComponents<Collider>();
+        renderers = GetComponentsInChildren<Renderer>();
+
         if (destructionParticles != null)
         {
-            destructionParticles.Stop(); 
+            destructionParticles.Stop();
         }
     }
 
-    private void OnCollisionEnter(Collision collision)
+    private void OnTriggerEnter(Collider other)
+    {
+        TryBreak(other);
+    }
+
+    private void OnTriggerStay(Collider other)
+    {
+        TryBreak(other);
+    }
+
+    private void TryBreak(Collider other)
     {
         if (isBroken) return;
 
-        if (skateMovement != null)
+        NewSkateMovement skate = other.GetComponent<NewSkateMovement>();
+        if (skate != null && skate.currentSpeed >= breakSpeedThreshold)
         {
-            float currentSpeed = skateMovement.currentSpeed;
-
-            if (currentSpeed >= breakSpeedThreshold)
-            {
-                StartCoroutine(BreakObject());
-            }
+            StartCoroutine(BreakObject());
         }
     }
 
@@ -41,11 +48,23 @@ public class BreakableObject : MonoBehaviour
     {
         isBroken = true;
 
-        if (objectCollider != null)
-            objectCollider.enabled = false;
+        foreach (var col in colliders)
+        {
+            col.enabled = false;
+        }
+
+        foreach (var rend in renderers)
+        {
+            if (destructionParticles != null && rend.gameObject == destructionParticles.gameObject)
+                continue;
+
+            rend.enabled = false;
+        }
 
         if (destructionParticles != null)
+        {
             destructionParticles.Play();
+        }
 
         yield return new WaitForSeconds(delayBeforeDestroy);
 

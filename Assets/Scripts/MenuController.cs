@@ -6,7 +6,7 @@ using TMPro;
 using EasyTransition;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
-using UnityEngine.EventSystems; // NUEVO: Obligatorio para navegar menús con mando
+using UnityEngine.EventSystems;
 
 public class MenuController : MonoBehaviour
 {
@@ -25,11 +25,11 @@ public class MenuController : MonoBehaviour
     [Header("Menu Principal")]
     [SerializeField] private GameObject pressAnyButtonScreen;
     [SerializeField] private GameObject mainButtonsScreen;
-    [SerializeField] private GameObject optionsScreen; // NUEVO: Arrastra tu objeto --Options-- aquí
+    [SerializeField] private GameObject optionsScreen;
 
     [Header("Navegación Joystick")]
-    [SerializeField] private GameObject primerBotonMenu; // NUEVO: Arrastra tu botón "Play" o "Options"
-    [SerializeField] private GameObject primerBotonOpciones; // NUEVO: Arrastra tu Slider "Master" o el Dropdown de resolución
+    [SerializeField] private GameObject primerBotonMenu;
+    [SerializeField] private GameObject primerBotonOpciones; 
 
     public bool isPaused;
     private float duration = 1f;
@@ -39,7 +39,8 @@ public class MenuController : MonoBehaviour
     private float deltaTime = 0.0f;
     private string currentScene;
     private PlayerControls controls;
-
+    private Coroutine selectCoroutine;
+    private bool isTransitioning = false;
     private void Awake()
     {
         controls = new PlayerControls();
@@ -55,14 +56,12 @@ public class MenuController : MonoBehaviour
 
         if (resolutionDropdown != null) SetupResolutionDropdown();
 
-        // Inicializar el Slider de Sensibilidad
         if (sensitivitySlider != null)
         {
             float savedSens = PlayerPrefs.GetFloat("MouseSensitivity", 2.5f);
             sensitivitySlider.value = savedSens;
             UpdateSensitivityText(savedSens);
 
-            // Conecta el slider al código automáticamente
             sensitivitySlider.onValueChanged.AddListener(SetSensitivity);
         }
 
@@ -85,13 +84,11 @@ public class MenuController : MonoBehaviour
         }
     }
 
-    // NUEVA FUNCIÓN: Se ejecuta cada vez que mueves la barra del Slider
     public void SetSensitivity(float value)
     {
         PlayerPrefs.SetFloat("MouseSensitivity", value);
         UpdateSensitivityText(value);
 
-        // Si el jugador está jugando (no en el menú principal), le avisa a la cámara al instante
         CameraMove cam = FindFirstObjectByType<CameraMove>();
         if (cam != null)
         {
@@ -103,7 +100,6 @@ public class MenuController : MonoBehaviour
     {
         if (sensitivityValueText != null)
         {
-            // Escribe el número con 1 decimal (ej: "2.5")
             sensitivityValueText.text = value.ToString("F0");
         }
     }
@@ -121,122 +117,156 @@ public class MenuController : MonoBehaviour
         if (controls.Gameplay.Back.WasPressedThisFrame()) HandleCancel();
         if (controls.Gameplay.Pause.WasPressedThisFrame()) TogglePause();
 
-        // Lógica de Restart / Next Level
         if (controls.Gameplay.Select.WasPressedThisFrame())
         {
             CountdownTimer timer = FindFirstObjectByType<CountdownTimer>();
             if (timer != null && timer.isGameOver)
             {
                 if (timer.hasWon)
-                    LoadLevel2();
+                {
+                    if (currentScene == "Level1") LoadLevel2();
+                    else LoadMainMenu();
+                }
                 else
                     RestartGame();
             }
         }
     }
 
+    private void SelectButton(GameObject button)
+    {
+        if (selectCoroutine != null) StopCoroutine(selectCoroutine);
+        selectCoroutine = StartCoroutine(SelectButtonNextFrame(button));
+    }
+
+    private IEnumerator SelectButtonNextFrame(GameObject button)
+    {
+        EventSystem.current.SetSelectedGameObject(null);
+        yield return null;
+        if (button != null && button.activeInHierarchy)
+        {
+            EventSystem.current.SetSelectedGameObject(button);
+        }
+    }
+
     public void TogglePause()
     {
-        if (currentScene != "MainMenu" && currentScene != "Credits")
+        if (currentScene == "MainMenu" || currentScene == "Credits") return;
+
+        if (isPaused && optionsScreen != null && optionsScreen.activeSelf)
         {
-            if (currentCoroutine != null) StopCoroutine(currentCoroutine);
-            if (!isPaused) PauseGame();
-            else ResumeGame();
+            CloseOptions();
+            return;
         }
+
+        if (currentCoroutine != null) StopCoroutine(currentCoroutine);
+        if (!isPaused) PauseGame();
+        else ResumeGame();
     }
 
     public void HandleAnyKey()
     {
-        if (currentScene == "MainMenu" || currentScene == "Credits")
-        {
-            if (pressAnyButtonScreen != null && pressAnyButtonScreen.activeSelf)
-            {
-                pressAnyButtonScreen.SetActive(false);
-                mainButtonsScreen.SetActive(true);
+        if (currentScene != "MainMenu" && currentScene != "Credits") return;
 
-                // NUEVO: Selecciona el primer botón del menú al entrar
-                if (primerBotonMenu != null)
-                {
-                    EventSystem.current.SetSelectedGameObject(primerBotonMenu);
-                }
-            }
+        if (pressAnyButtonScreen != null && pressAnyButtonScreen.activeSelf)
+        {
+            pressAnyButtonScreen.SetActive(false);
+            if (mainButtonsScreen != null) mainButtonsScreen.SetActive(true);
+            SelectButton(primerBotonMenu);
         }
     }
 
     public void HandleCancel()
     {
+        if (optionsScreen != null && optionsScreen.activeSelf)
+        {
+            CloseOptions();
+            return;
+        }
+
         if (currentScene == "MainMenu" || currentScene == "Credits")
         {
-            // NUEVO: Si estamos en Opciones, usamos Back para volver al menú principal
-            if (optionsScreen != null && optionsScreen.activeSelf)
-            {
-                CloseOptions();
-            }
-            // Si estamos en el menú principal, volvemos a "Press Any Button"
-            else if (mainButtonsScreen != null && mainButtonsScreen.activeSelf)
+            if (mainButtonsScreen != null && mainButtonsScreen.activeSelf)
             {
                 mainButtonsScreen.SetActive(false);
-                pressAnyButtonScreen.SetActive(true);
-                EventSystem.current.SetSelectedGameObject(null); // Soltamos el control
+                if (pressAnyButtonScreen != null) pressAnyButtonScreen.SetActive(true);
+                EventSystem.current.SetSelectedGameObject(null);
             }
         }
+        else if (isPaused)
+        {
+            ResumeGame();
+        }
     }
-
-    // NUEVO: Llama a esta función desde el evento OnClick() de tu botón "Options"
     public void OpenOptions()
     {
-        if (mainButtonsScreen) mainButtonsScreen.SetActive(false);
-        if (optionsScreen) optionsScreen.SetActive(true);
-
-        if (primerBotonOpciones != null)
-        {
-            EventSystem.current.SetSelectedGameObject(primerBotonOpciones);
-        }
+        if (mainButtonsScreen != null) mainButtonsScreen.SetActive(false);
+        if (optionsScreen != null) optionsScreen.SetActive(true);
+        SelectButton(primerBotonOpciones);
     }
 
-    // NUEVO: Llama a esta función desde el evento OnClick() de tu botón "Back" dentro de opciones
     public void CloseOptions()
     {
-        if (optionsScreen) optionsScreen.SetActive(false);
-        if (mainButtonsScreen) mainButtonsScreen.SetActive(true);
-
-        if (primerBotonMenu != null)
-        {
-            EventSystem.current.SetSelectedGameObject(primerBotonMenu);
-        }
+        if (optionsScreen != null) optionsScreen.SetActive(false);
+        if (pauseUI != null && (isPaused || currentScene == "MainMenu")) pauseUI.SetActive(true);
+        if (mainButtonsScreen != null) mainButtonsScreen.SetActive(true);
+        SelectButton(primerBotonMenu);
     }
 
     public void PauseGame()
     {
         isPaused = true;
-        if (gameplayUI) gameplayUI.SetActive(false);
-        if (pauseUI) pauseUI.SetActive(true);
+        if (gameplayUI != null) gameplayUI.SetActive(false);
+        if (pauseUI != null) pauseUI.SetActive(true);
+        if (mainButtonsScreen != null) mainButtonsScreen.SetActive(true);
+        if (optionsScreen != null) optionsScreen.SetActive(false);
+
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
         currentCoroutine = StartCoroutine(SlowDownTime());
 
-        // Selecciona el primer botón al pausar (puedes crear una variable primerBotonPausa si quieres)
-        if (primerBotonMenu != null) EventSystem.current.SetSelectedGameObject(primerBotonMenu);
+        SelectButton(primerBotonMenu);
     }
 
     public void ResumeGame()
     {
         isPaused = false;
-        if (gameplayUI) gameplayUI.SetActive(true);
-        if (pauseUI) pauseUI.SetActive(false);
+        if (gameplayUI != null) gameplayUI.SetActive(true);
+        if (pauseUI != null) pauseUI.SetActive(false);
+        if (optionsScreen != null) optionsScreen.SetActive(false);
+
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
         currentCoroutine = StartCoroutine(SpeedUpTime());
 
-        // Limpiamos la selección al volver a jugar
         EventSystem.current.SetSelectedGameObject(null);
     }
 
-    public void LoadGame() { Time.timeScale = 1f; TransitionManager.Instance().Transition("Level1", transition, 0f); }
-    public void LoadLevel2() { Time.timeScale = 1f; TransitionManager.Instance().Transition("Level2", transition, 0f); }
-    public void LoadMainMenu() { Time.timeScale = 1f; TransitionManager.Instance().Transition("MainMenu", transition, 0f); }
-    public void RestartGame() { Time.timeScale = 1f; TransitionManager.Instance().Transition(SceneManager.GetActiveScene().buildIndex, transition, 0f); }
-    public void LoadCredits() { Time.timeScale = 1f; TransitionManager.Instance().Transition("Credits", transition, 0f); }
+    private void LoadSceneWithTransition(string sceneName)
+    {
+        if (isTransitioning) return;
+        isTransitioning = true;
+        if (currentCoroutine != null) StopCoroutine(currentCoroutine);
+        Time.timeScale = 1f;
+        Time.fixedDeltaTime = 0.02f;
+        TransitionManager.Instance().Transition(sceneName, transition, 0f);
+    }
+
+    public void LoadGame() => LoadSceneWithTransition("Level1");
+    public void LoadLevel2() => LoadSceneWithTransition("Level2");
+    public void LoadMainMenu() => LoadSceneWithTransition("MainMenu");
+    public void LoadCredits() => LoadSceneWithTransition("Credits");
+
+    public void RestartGame()
+    {
+        if (isTransitioning) return;
+        isTransitioning = true;
+        if (currentCoroutine != null) StopCoroutine(currentCoroutine);
+        Time.timeScale = 1f;
+        Time.fixedDeltaTime = 0.02f;
+        TransitionManager.Instance().Transition(SceneManager.GetActiveScene().buildIndex, transition, 0f);
+    }
+
     public void QuitGame() { Application.Quit(); }
 
     private IEnumerator SlowDownTime()
@@ -263,6 +293,7 @@ public class MenuController : MonoBehaviour
             yield return null;
         }
         Time.timeScale = 1f;
+        Time.fixedDeltaTime = 0.02f;
     }
 
     public void SetResolution(int resolutionIndex) { Resolution resolution = resolutions[resolutionIndex]; Screen.SetResolution(resolution.width, resolution.height, Screen.fullScreen); }

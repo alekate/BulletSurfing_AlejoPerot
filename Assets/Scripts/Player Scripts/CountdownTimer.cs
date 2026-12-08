@@ -1,12 +1,12 @@
 using UnityEngine;
-using UnityEngine.SceneManagement; // NUEVO: Para guardar un récord distinto por nivel
+using UnityEngine.SceneManagement;
 using TMPro;
 
 public class CountdownTimer : MonoBehaviour
 {
     [SerializeField] private UIController UIController;
     [SerializeField] private TextMeshProUGUI timerText;
-    [SerializeField] private TextMeshProUGUI bestTimeText; // NUEVO: Texto en el HUD para mostrar el récord
+    [SerializeField] private TextMeshProUGUI bestTimeText;
     [SerializeField] private float startTime = 60f;
     public float CurrentTime => currentTime;
 
@@ -27,7 +27,6 @@ public class CountdownTimer : MonoBehaviour
         currentTime = startTime;
         timerText.color = normalColor;
 
-        // Crea una clave única para este nivel (ej: "BestTime_Level1")
         bestTimeKey = "BestTime_" + SceneManager.GetActiveScene().name;
 
         UpdateTimerUI();
@@ -67,7 +66,6 @@ public class CountdownTimer : MonoBehaviour
 
     private void CheckAndSaveBestTime()
     {
-        // Si el modo truco está activo, no guardamos el récord
         if (CheatScript.instance != null && CheatScript.instance.cheatModeIsActive) return;
 
         float savedBest = PlayerPrefs.GetFloat(bestTimeKey, -1f);

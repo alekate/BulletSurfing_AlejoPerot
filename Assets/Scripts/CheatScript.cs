@@ -1,91 +1,134 @@
-using System.Collections;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 public class CheatScript : MonoBehaviour
 {
     public static CheatScript instance;
 
     public bool cheatModeIsActive = false;
-    [SerializeField] GameObject cheatText;
-
-    [SerializeField] NewSkateMovement skateMovement;
+    [SerializeField] private GameObject cheatText;
+    [SerializeField] private NewSkateMovement skateMovement;
+    [SerializeField] private List<string> levelSceneNames = new List<string>() { "MainMenu", "Level1" ,"Level2" };
 
     private string inputBuffer = string.Empty;
-    private Dictionary<string, System.Action> cheatCodes;
-
+    private Dictionary<string, Action> cheatCodes;
 
     private void Awake()
     {
-        if (skateMovement == null)
-        {
-            skateMovement = FindObjectOfType<NewSkateMovement>();
-        }
-
         if (instance == null)
         {
             instance = this;
-            DontDestroyOnLoad(this.gameObject);
+            transform.SetParent(null);
+            DontDestroyOnLoad(gameObject);
         }
         else
         {
-            Destroy(this.gameObject);
+            Destroy(gameObject);
             return;
         }
 
-        cheatCodes = new Dictionary<string, System.Action>()
+        cheatCodes = new Dictionary<string, Action>()
         {
             { "CHEATON", ActivateCheatMode },
-
-            { "CHEATOFF",  DeactivateCheatMode },
-
-            //Plantilla para poner mas cheat :o
+            { "CHEATOFF", DeactivateCheatMode },
         };
     }
-  
-    // Update is called once per frame
-    void Update()
+
+    private void OnEnable()
     {
-        CheatmodeEnabler();
+        SceneManager.sceneLoaded += OnSceneLoaded;
+    }
 
-        if (cheatModeIsActive == true)
+    private void OnDisable()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+    }
+
+    private void Start()
+    {
+        RefreshReferences();
+    }
+
+    private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        RefreshReferences();
+    }
+
+    private void RefreshReferences()
+    {
+        skateMovement = FindFirstObjectByType<NewSkateMovement>();
+        UpdateCheatUI();
+    }
+
+    private void Update()
+    {
+        ReadCheatInput();
+
+        if (!cheatModeIsActive) return;
+
+        if (skateMovement != null && Input.GetKeyDown(KeyCode.K))
         {
-            if (skateMovement != null)
-            { 
-                cheatText.SetActive(true);
-            }
-            else
-            {
-            }
-
-            NoClip();
+            skateMovement.ToggleNoClip();
         }
-        else
+
+        CheckLevelWarpInput();
+    }
+
+    private void CheckLevelWarpInput()
+    {
+        int maxCount = Mathf.Min(levelSceneNames.Count, 9);
+
+        for (int i = 0; i < maxCount; i++)
         {
-            if (skateMovement != null)
+            if (Input.GetKeyDown(KeyCode.Alpha1 + i) || Input.GetKeyDown(KeyCode.Keypad1 + i))
             {
-                cheatText.SetActive(false);
-            }
-            else
-            {
+                string targetScene = levelSceneNames[i];
+                if (!string.IsNullOrEmpty(targetScene))
+                {
+                    Time.timeScale = 1f;
+                    SceneManager.LoadScene(targetScene);
+                }
+                break;
             }
         }
     }
 
-    void ActivateCheatMode()
+    private void ActivateCheatMode()
     {
         cheatModeIsActive = true;
+        UpdateCheatUI();
     }
 
-    void DeactivateCheatMode()
+    private void DeactivateCheatMode()
     {
         cheatModeIsActive = false;
+
+        if (skateMovement != null && skateMovement.isNoClip)
+        {
+            skateMovement.ToggleNoClip();
+        }
+
+        UpdateCheatUI();
     }
 
-    void CheatmodeEnabler()
+    private void UpdateCheatUI()
     {
+        if (cheatText != null)
+        {
+            cheatText.SetActive(cheatModeIsActive && skateMovement != null);
+        }
+    }
+
+    private void ReadCheatInput()
+    {
+        if (string.IsNullOrEmpty(Input.inputString)) return;
+
         foreach (char c in Input.inputString)
         {
+            if (!char.IsLetterOrDigit(c)) continue;
+
             inputBuffer += char.ToUpper(c);
 
             if (inputBuffer.Length > 30)
@@ -99,26 +142,10 @@ public class CheatScript : MonoBehaviour
                 {
                     code.Value.Invoke();
                     Debug.Log($"Cheat code {code.Key} activated.");
-                    inputBuffer = "";
+                    inputBuffer = string.Empty;
                     break;
                 }
             }
         }
-
     }
-    void NoClip()
-    {
-        if (skateMovement != null)
-        {
-            if (Input.GetKeyDown(KeyCode.K))
-            {
-                skateMovement.ToggleNoClip();
-            }
-        }
-        else
-        {
-            skateMovement = FindObjectOfType<NewSkateMovement>();
-        }
-    }
-
 }

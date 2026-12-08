@@ -7,7 +7,6 @@ public class InputController : MonoBehaviour
     public CameraMove cameraMove;
     public MenuController menuController;
 
-    // Variable GLOBAL para que los 77 pickups sepan si estás apretando Tab/RB a la vez
     public static bool isOutlinePressed;
     private PlayerControls controls;
 
@@ -48,7 +47,6 @@ public class InputController : MonoBehaviour
         if (skateMovement != null) skateMovement.stop = controls.Gameplay.JumpBrake.IsPressed();
         if (cameraMove != null) cameraMove.inputDir = controls.Gameplay.Look.ReadValue<Vector2>();
 
-        // Lee el estado del botón en tiempo real y lo guarda en la variable global
         isOutlinePressed = controls.Gameplay.Outline.IsPressed();
     }
 }

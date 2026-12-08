@@ -1,12 +1,10 @@
 using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
 public class Pickup : MonoBehaviour
 {
     private PickupCounter pickupCounter;
     private FlashScreenEffect flashScreenEffect;
-    private CheatScript cheatScript;
     private SoundController soundController;
     private Transform playerPos;
 
@@ -17,11 +15,14 @@ public class Pickup : MonoBehaviour
     private void Start()
     {
         GameObject player = GameObject.FindWithTag("Player");
-        cheatScript = FindObjectOfType<CheatScript>();
-        pickupCounter = player.GetComponent<PickupCounter>();
-        flashScreenEffect = FindAnyObjectByType<FlashScreenEffect>();
-        soundController = FindObjectOfType<SoundController>();
-        playerPos = player.transform;
+        if (player != null)
+        {
+            pickupCounter = player.GetComponent<PickupCounter>();
+            playerPos = player.transform;
+        }
+
+        flashScreenEffect = FindFirstObjectByType<FlashScreenEffect>();
+        soundController = FindFirstObjectByType<SoundController>();
 
         outlineScript = GetComponentInChildren<Outline>();
         if (outlineScript != null) outlineScript.enabled = false;
@@ -35,16 +36,15 @@ public class Pickup : MonoBehaviour
             followPlayer = true;
             if (outlineScript != null) outlineScript.enabled = false;
 
-            soundController.PickupSFX();
-            flashScreenEffect.WhiteScreenEffect();
-            pickupCounter.currentPickups++;
+            if (soundController != null) soundController.PickupSFX();
+            if (flashScreenEffect != null) flashScreenEffect.WhiteScreenEffect();
+            if (pickupCounter != null) pickupCounter.currentPickups++;
             StartCoroutine(FollowAndDestroy());
         }
     }
 
     private void Update()
     {
-        // El pickup lee directamente la variable estática del InputController
         if (outlineScript != null && !hasBeenCollected)
         {
             outlineScript.enabled = InputController.isOutlinePressed;
@@ -56,7 +56,7 @@ public class Pickup : MonoBehaviour
         float followDuration = 0.5f;
         float elapsedTime = 0f;
 
-        while (elapsedTime < followDuration)
+        while (elapsedTime < followDuration && playerPos != null)
         {
             transform.position = Vector3.Lerp(transform.position, playerPos.position, Time.deltaTime * 10f);
             elapsedTime += Time.deltaTime;
@@ -67,12 +67,12 @@ public class Pickup : MonoBehaviour
 
     public void InstaWin()
     {
-        if (cheatScript.cheatModeIsActive && !hasBeenCollected)
+        if (CheatScript.instance != null && CheatScript.instance.cheatModeIsActive && !hasBeenCollected)
         {
             hasBeenCollected = true;
             followPlayer = true;
             if (outlineScript != null) outlineScript.enabled = false;
-            pickupCounter.currentPickups++;
+            if (pickupCounter != null) pickupCounter.currentPickups++;
             StartCoroutine(FollowAndDestroy());
         }
     }
