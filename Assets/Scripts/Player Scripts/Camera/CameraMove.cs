@@ -11,12 +11,15 @@ public class CameraMove : MonoBehaviour
     [Header("Sensitivity & Limits")]
     [SerializeField] private float maxLookAngle = 80f;
     [SerializeField] private float quickTurnSpeed = 12f;
-    private float sensX;
-    private float sensY;
+    [SerializeField] private float mouseSensMultiplier = 0.1f;
+    [SerializeField] private float gamepadSensMultiplier = 80f;
+    private float mouseSens;
+    private float gamepadSens;
 
     [Header("Visual Effects (Tilt & FOV)")]
     [SerializeField] private bool enableTilt = true;
     [SerializeField] private float turnTiltMultiplier = 3f;
+    [SerializeField] private float maxTiltAngle = 12f;
     [SerializeField] private float baseFOV = 60f;
     [SerializeField] private float maxFOV = 90f;
     [SerializeField] private float fovSpeedMultiplier = 1.5f;
@@ -28,7 +31,10 @@ public class CameraMove : MonoBehaviour
     [SerializeField] private float kickbackRecoverySpeed = 10f;
 
     public Vector2 inputDir;
+    public bool isUsingGamepad;
+
     private Vector2 turn;
+    private float lastDeltaX;
     private float kickbackOffset;
     private float currentExtraFOV;
     private float quickTurnOffset;
@@ -45,10 +51,10 @@ public class CameraMove : MonoBehaviour
 
     public void UpdateSensitivity()
     {
-        float savedSens = PlayerPrefs.GetFloat("MouseSensitivity", 2.5f); 
+        float savedSens = PlayerPrefs.GetFloat("MouseSensitivity", 2.5f);
 
-        sensX = savedSens * 0.1f;
-        sensY = savedSens * 0.1f;
+        mouseSens = savedSens * mouseSensMultiplier;
+        gamepadSens = savedSens * gamepadSensMultiplier;
     }
 
     private void Update()
@@ -67,9 +73,24 @@ public class CameraMove : MonoBehaviour
 
     private void UpdateRotation()
     {
-        turn.x += inputDir.x * sensX;
-        turn.y += inputDir.y * sensY;
+        float deltaX;
+        float deltaY;
 
+        if (isUsingGamepad)
+        {
+            deltaX = inputDir.x * gamepadSens * Time.deltaTime;
+            deltaY = inputDir.y * gamepadSens * Time.deltaTime;
+        }
+        else
+        {
+            deltaX = inputDir.x * mouseSens;
+            deltaY = inputDir.y * mouseSens;
+        }
+
+        lastDeltaX = deltaX;
+
+        turn.x += deltaX;
+        turn.y += deltaY;
         turn.y = Mathf.Clamp(turn.y, -maxLookAngle, maxLookAngle);
 
         kickbackOffset = Mathf.Lerp(kickbackOffset, 0f, Time.deltaTime * kickbackRecoverySpeed);
@@ -87,7 +108,7 @@ public class CameraMove : MonoBehaviour
     private void UpdateTilt()
     {
         if (!enableTilt || cameraHolder == null) return;
-        float tiltAngle = -(inputDir.x * sensX) * turnTiltMultiplier;
+        float tiltAngle = Mathf.Clamp(-lastDeltaX * turnTiltMultiplier, -maxTiltAngle, maxTiltAngle);
         Quaternion targetRotation = Quaternion.Euler(cameraHolder.localEulerAngles.x, cameraHolder.localEulerAngles.y, tiltAngle);
         cameraHolder.localRotation = Quaternion.Lerp(cameraHolder.localRotation, targetRotation, Time.deltaTime * 5f);
     }
